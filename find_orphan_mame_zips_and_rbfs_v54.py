@@ -5,12 +5,13 @@ import difflib
 import os
 import re
 import sys
+import time
 import zipfile
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from datetime import datetime
 
-VERSION = "v53"
+VERSION = "v54"
 
 # Normal MiSTer paths. Environment-variable overrides are useful for testing.
 MRA_ROOT = os.environ.get("MRA_ROOT", "/media/fat/_Arcade")
@@ -440,6 +441,20 @@ def build_archive_name_index(actual_zips):
     return archive_key_index
 
 
+class ProgressReporter:
+    """Show scan activity without flooding the console or changing saved reports."""
+
+    def __init__(self, interval=3.0):
+        self.interval = interval
+        self.last_update = None
+
+    def show(self, message, force=False):
+        now = time.monotonic()
+        if force or self.last_update is None or now - self.last_update >= self.interval:
+            print(message, flush=True)
+            self.last_update = now
+
+
 class TargetedZipInspector:
     """Inspect only likely related ZIP candidates, never the full folder."""
 
@@ -448,12 +463,15 @@ class TargetedZipInspector:
     def __init__(self, actual_zips):
         self.actual_zips = list(actual_zips)
         self.by_stem = defaultdict(set)
+        self.by_prefix = defaultdict(dict)
+        self.parent_candidates_cache = {}
         self.cache = {}
 
         for rel in self.actual_zips:
             stem = os.path.splitext(os.path.basename(rel))[0].casefold()
             if stem:
                 self.by_stem[stem].add(rel)
+                self.by_prefix[stem[:3]][stem] = self.by_stem[stem]
 
     @staticmethod
     def common_prefix_length(left, right):
@@ -475,6 +493,9 @@ class TargetedZipInspector:
         candidate must still contain all ROM parts required by the MRA before
         it is accepted. Unrelated archives such as 1941.zip are not opened.
         """
+        cache_key = tuple(listed_zip_names)
+        if cache_key in self.parent_candidates_cache:
+            return list(self.parent_candidates_cache[cache_key])
         best_score_by_rel = {}
 
         for listed in listed_zip_names:
@@ -484,7 +505,9 @@ class TargetedZipInspector:
 
             request_candidates = []
 
-            for installed_stem, rels in self.by_stem.items():
+            # Both existing candidate rules require the same first three
+            # characters. Filter by that prefix before expensive similarity work.
+            for installed_stem, rels in self.by_prefix.get(requested[:3], {}).items():
                 if installed_stem == requested or len(installed_stem) < 3:
                     continue
 
@@ -532,12 +555,14 @@ class TargetedZipInspector:
                 if previous is None or score < previous:
                     best_score_by_rel[rel] = score
 
-        return [
+        result = [
             rel
             for rel, score in sorted(
                 best_score_by_rel.items(), key=lambda item: item[1]
             )
         ]
+        self.parent_candidates_cache[cache_key] = tuple(result)
+        return result
 
     def archive_contents(self, rel):
         """Read one ZIP central directory and cache its filenames and CRCs."""
@@ -780,6 +805,8 @@ def main():
         if not os.path.isdir(required_path):
             raise SystemExit(description + " not found: " + required_path)
 
+    progress = ProgressReporter()
+    progress.show("Scanning arcade launchers...", force=True)
     mra_rom_recipes = {}
 
     # Key normal MRA RBF references case-insensitively so values such as
@@ -818,6 +845,7 @@ def main():
 
             launcher_path = os.path.join(rootdir, filename)
             launcher_rel = os.path.relpath(launcher_path, MRA_ROOT)
+            progress.show("Reading arcade launcher: " + launcher_rel)
 
             try:
                 with open(launcher_path, "r", errors="ignore") as source:
@@ -850,12 +878,14 @@ def main():
                             supplemental_rbf_references[reference_key].append(launcher_rel)
 
     # Inventory installed ROM ZIP archives.
+    progress.show("Finding installed ROM ZIPs...", force=True)
     actual_zips = []
     for rootdir, dirs, files in os.walk(MAME_ROOT):
         for filename in files:
             if filename.lower().endswith(".zip"):
                 full = os.path.join(rootdir, filename)
                 actual_zips.append(os.path.relpath(full, MAME_ROOT))
+                progress.show("ROM ZIPs found: {}".format(len(actual_zips)))
     actual_zips.sort(key=str.lower)
 
     archive_key_index = build_archive_name_index(actual_zips)
@@ -865,7 +895,9 @@ def main():
     missing_rom_mras = []
     content_name_matches = []
 
-    for mra_file in sorted(mra_rom_recipes, key=str.lower):
+    progress.show("Checking ROM references for {} MRAs...".format(len(mra_rom_recipes)), force=True)
+    for mra_index, mra_file in enumerate(sorted(mra_rom_recipes, key=str.lower), start=1):
+        progress.show("Checking ROMs {}/{}: {}".format(mra_index, len(mra_rom_recipes), mra_file))
         recipes = mra_rom_recipes[mra_file]
         recipe_results = []
 
@@ -925,10 +957,13 @@ def main():
                 {"mra": mra_file, "recipes": recipe_results}
             )
 
+    progress.show("ROM reference checks complete.", force=True)
+
     # A ZIP is orphaned when it is not used by any satisfied MRA recipe.
     orphan_zips = sorted(set(actual_zips) - used_zips, key=str.lower)
 
     # Inventory installed arcade RBFs.
+    progress.show("Finding installed arcade cores...", force=True)
     installed_rbfs = []
     for rootdir, dirs, files in os.walk(RBF_ROOT):
         for filename in files:
@@ -944,7 +979,11 @@ def main():
     exact_matches = []
     unresolved_references = []
 
-    for reference_key in sorted(rbf_references):
+    progress.show("Checking {} core references against {} RBF files...".format(
+        len(rbf_references), len(installed_rbfs)), force=True)
+    for reference_index, reference_key in enumerate(sorted(rbf_references), start=1):
+        progress.show("Checking core {}/{}: {}".format(
+            reference_index, len(rbf_references), rbf_reference_display[reference_key]))
         reference = rbf_reference_display[reference_key]
         mra_files = sorted(set(rbf_references[reference_key]), key=str.lower)
         candidates = []
@@ -971,7 +1010,9 @@ def main():
     # Silently allow a supplemental arcade launcher to claim an installed RBF.
     # Missing supplemental references are ignored because this is only a safety
     # net against false orphan deletion, not another reporting category.
+    progress.show("Checking supplemental launcher references...", force=True)
     for reference_key in sorted(supplemental_rbf_references):
+        progress.show("Checking supplemental core: " + supplemental_rbf_reference_display[reference_key])
         if reference_key in rbf_references:
             continue
 
@@ -1032,6 +1073,7 @@ def main():
         key=lambda item: item[0].lower(),
     )
 
+    progress.show("Writing arcade cleanup report...", force=True)
     with open(COMBINED_REPORT_PATH, "w") as log:
         log.write("MRA folder: " + MRA_ROOT + "\n")
         log.write("MAME ROM folder: " + MAME_ROOT + "\n")

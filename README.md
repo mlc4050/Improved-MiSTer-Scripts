@@ -17,7 +17,7 @@ Run the examples from `/media/fat/Scripts` on your MiSTer. Most tools open an in
 | **Ethernet MAC Address Manager** | Generate and save a locally administered Ethernet MAC address. Reboot to apply it. | [mac_address_manager_v1.py](mac_address_manager_v1.py) | `python3 mac_address_manager_v1.py` |
 | **SSH Terminal Customizer** | Restore a colored prompt, handy file-listing aliases, and the Scripts startup folder. Replaces `/root/.profile` after confirmation. | [restore_ssh_customizations_v3.py](restore_ssh_customizations_v3.py) | `python3 restore_ssh_customizations_v3.py` |
 | **Orphan Configuration Cleaner** | Find unused arcade settings, input maps, DIP files, and NVRAM, with separate deletion prompts for each category. | [cleanup_orphan_mister_configs_v17.py](cleanup_orphan_mister_configs_v17.py) | `python3 cleanup_orphan_mister_configs_v17.py` |
-| **Arcade ROM & Core Checker** | Find orphan MAME ZIPs and arcade cores, report missing references, and optionally check required ROM CRCs. | [find_orphan_mame_zips_and_rbfs_v53.py](find_orphan_mame_zips_and_rbfs_v53.py) | `python3 find_orphan_mame_zips_and_rbfs_v53.py` |
+| **Arcade ROM & Core Checker** | Find orphan MAME ZIPs and arcade cores, report missing references, and optionally check required ROM CRCs. | [find_orphan_mame_zips_and_rbfs_v54.py](find_orphan_mame_zips_and_rbfs_v54.py) | `python3 find_orphan_mame_zips_and_rbfs_v54.py` |
 | **Cheat Collection Checker** | Compare games with installed cheats using cartridge CRCs, titles, PSX disc IDs, and each console's cheat-location rules. | [check_mister_cheats_v20.py](check_mister_cheats_v20.py) | `python3 check_mister_cheats_v20.py --all` |
 | **Recent Arcade Files** | List MRA and RBF files by filesystem change time, filtered to a recent date range. | [newest_arcade_mras_rbfs_v6_ctime.py](newest_arcade_mras_rbfs_v6_ctime.py) | `python3 newest_arcade_mras_rbfs_v6_ctime.py --days 14` |
 | **RTC & Time Manager** | Synchronize system time over NTP, inspect hardware RTC status, and save system time to the RTC when available. | [rtc_manager_v1.py](rtc_manager_v1.py) | `python3 rtc_manager_v1.py` |
@@ -78,10 +78,10 @@ python3 ftp_ssh_manager_v2.py
 python3 mac_address_manager_v1.py
 python3 restore_ssh_customizations_v3.py
 python3 cleanup_orphan_mister_configs_v17.py
-python3 find_orphan_mame_zips_and_rbfs_v53.py
+python3 find_orphan_mame_zips_and_rbfs_v54.py
 
 # Check every ROM part against its MRA CRC, including single-ZIP MRAs:
-python3 find_orphan_mame_zips_and_rbfs_v53.py --deep
+python3 find_orphan_mame_zips_and_rbfs_v54.py --deep
 
 # Report MRA/RBF filesystem changes within the last 14 days (default: 7):
 python3 newest_arcade_mras_rbfs_v6_ctime.py --days 14
@@ -98,6 +98,14 @@ python3 check_mister_cheats_v20.py --system SNES --deep
 # Override paths or map differently named system folders:
 python3 check_mister_cheats_v20.py --cheats-root /media/fat/Cheats --games-root /media/usb0/games --map Genesis=MegaDrive
 ```
+
+## Arcade ROM & Core Checker
+
+The arcade checker prints scan phases and progress about every three seconds
+while processing files. Related-ZIP searches use a prefix index and cache repeat
+requests while retaining the same candidate rankings and content checks. Saved
+reports and deletion confirmations are unchanged. There is no automatic timeout;
+a blocked filesystem read can still wait without another progress update.
 
 ## Cheat Collection Checker
 
