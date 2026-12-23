@@ -1,6 +1,6 @@
 # Improved MiSTer Scripts
 
-Twelve standalone utilities to keep your MiSTer connected, organized, and ready to play. Manage networking and controllers, clean up arcade files, find cheats, and see what's new in your collection.
+Thirteen standalone utilities to keep your MiSTer connected, organized, and ready to play. Manage networking and controllers, clean up arcade files, find cheats, and see what's new in your collection.
 
 Created by [mlc4050](https://github.com/mlc4050). Written in Python 3 with no additional Python packages required.
 
@@ -12,6 +12,7 @@ Run the examples from `/media/fat/Scripts` on your MiSTer. Most tools open an in
 | --- | --- | --- | --- |
 | **Wi-Fi Setup & Diagnostics** | Manage saved networks and priorities, scan nearby Wi-Fi, and check signal quality and gateway latency. | [wifi_setup_diagnostics_v27.py](wifi_setup_diagnostics_v27.py) | `python3 wifi_setup_diagnostics_v27.py` |
 | **Bluetooth Manager** | Pair controllers and other devices, manage connections, and diagnose Bluetooth adapters. | [bluetooth_manager_v16.py](bluetooth_manager_v16.py) | `python3 bluetooth_manager_v16.py` |
+| **Controller Mapper** | [Map a gamepad over SSH](#controller-mapping-over-ssh), including Menu and analog controls. | [controller_mapper_v3.py](controller_mapper_v3.py) | `python3 controller_mapper_v3.py` |
 | **Fast USB Polling Manager** | View and change USB polling settings. Reboot to apply changes. | [fast_usb_polling_manager_v10.py](fast_usb_polling_manager_v10.py) | `python3 fast_usb_polling_manager_v10.py` |
 | **FTP & SSH Manager** | Start or stop remote-access services, choose whether they start at boot, and manage related firewall rules. | [ftp_ssh_manager_v2.py](ftp_ssh_manager_v2.py) | `python3 ftp_ssh_manager_v2.py` |
 | **Ethernet MAC Address Manager** | Generate and save a locally administered Ethernet MAC address. Reboot to apply it. | [mac_address_manager_v1.py](mac_address_manager_v1.py) | `python3 mac_address_manager_v1.py` |
@@ -301,6 +302,49 @@ list. Scan errors can leave coverage incomplete.
 Use `--cheats-root`, `--games-root`, and `--log-dir` to change locations, or set
 `CHEATS_ROOT`, `GAMES_ROOT`, and `LOG_DIR`. Use `--map Genesis=MegaDrive` to map
 differently named system folders. Examples are in [installation and usage](#installation-and-usage).
+
+## Controller mapping over SSH
+
+Connect a USB controller or pair a Bluetooth controller first. Leave MiSTer at
+the Menu with no game running. In PuTTY, log in as root and run
+
+```sh
+cd /media/fat/Scripts
+python3 controller_mapper_v3.py --dry-run
+python3 controller_mapper_v3.py
+```
+
+The first command after changing folders previews the mapping. The second lets
+you save it. Wait until the list appears, then tap a button on your pad.
+PuTTY marks that row with `*` until you press a button on another pad.
+Press Enter to select the marked controller, or enter a number instead.
+A `!` marks a busy device that cannot be monitored. Type q to cancel.
+Release all controls and press Enter to begin mapping.
+Press and release each requested button or move the stick and let it center.
+
+- **Enter** keeps an existing assignment or skips an empty one. Type **c** and
+  Enter to clear it, **b** to go back, or **q** to cancel.
+- To change just one button, type **s** and Enter at the first prompt. Enter
+  the row number on the review screen, then press the new button.
+- For **Menu / OSD**, tap one button, press two together, or hold one for
+  at least a second. Menu OK and Back default to A and B. Use **m** at
+  review for mouse emulation.
+- Type **s** at review and confirm with **y** to save. Existing files get a
+  unique `.bak` copy alongside the map. To restore, copy that backup over the
+  original filename and reconnect the controller.
+
+The mapper writes global `/media/fat/config/inputs/input_<id>_v4.map` files.
+Controllers sharing an ID share the map. Core-specific overrides stay in place.
+Only v4 maps are supported. With no saved v4 map, define the full layout before saving because automatic GameControllerDB
+assignments aren't imported. For custom IDs such as `controller_unique_mapping`,
+use `--id` with the part between `input_` and `_v4.map` in the actual filename.
+
+Main normally owns controller input. The mapper briefly creates and removes a
+temporary file in `/dev/input` to request device rescans during controller selection
+and on exit. This can reset player order, including in preview mode. If busy,
+try F9 on a keyboard connected to MiSTer at the Menu, rerun the mapper over
+SSH and use F9 again to return. Reconnect the pad if the new map doesn't load.
+Use `--list` to inspect devices without requesting a rescan.
 
 ## Paths and reports
 
